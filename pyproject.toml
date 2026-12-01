@@ -1,0 +1,13 @@
+[build-system]
+requires = ['setuptools>=68']
+build-backend = 'setuptools.build_meta'
+[project]
+name = 'fnbm'
+version = '0.1.0'
+requires-python = '>=3.11'
+dependencies = ['numpy>=1.26,<3', 'scipy>=1.11,<2', 'torch>=2.2,<3']
+[project.optional-dependencies]
+test = ['pytest>=8,<10']
+[tool.pytest.ini_options]
+pythonpath = ['src']
+markers = ['integration: full pipeline or branch verification']

@@ -1,0 +1,14 @@
+.................                                                        [100%]
+=============================== warnings summary ===============================
+tests/test_fnbm.py: 18 warnings
+  /opt/pyvenv/lib/python3.13/site-packages/torch/jit/_script.py:1480: DeprecationWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+tests/test_fnbm.py::test_P02
+  /mnt/data/FNBM/tests/test_fnbm.py:34: DeprecationWarning: __array_wrap__ must accept context and return_scalar arguments (positionally) in the future. (Deprecated NumPy 2.0)
+    np.testing.assert_allclose(m.fnbm_residual(m.c,1),m.fnbm_residual(z,1)+J@m.c,atol=1e-9)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+17 passed, 19 warnings in 7.34s
+FNBMPoisson {'rms': 8.157369889748836e-11, 'max': 3.952158851919241e-10, 'bc_max': 0.0} FNBMConfig(seed=42, raw_features=36, keep_features=20, scales=(0.5, 1.0, 2.0, 4.0), dictionary='single', family='tanh', input_mode='x', local_centers=(0.2, 0.5, 0.8), local_sigma=0.2, enrichment_centers=(), enrichment_sigma=0.08, svd_rcond=1e-11, derivative_weight=1.0, reference_points=100, collocation=160, selection_points=127, holdout_points=151, cluster_centers=(), cluster_fraction=0.25, max_nfev=80, ridge=0.0, continuation='fixed_load', max_step=0.5, min_step=1e-05, step_growth=1.4, step_shrink=0.5, max_retries=14, residual_tol=0.001, bc_tol=1e-08, solution_step=0.25, locked=())
+FNBMBratu {'rms': 6.609647255315084e-12, 'max': 2.6325386315306787e-11, 'bc_max': 0.0} FNBMConfig(seed=42, raw_features=36, keep_features=20, scales=(0.5, 1.0, 2.0, 4.0), dictionary='single', family='tanh', input_mode='x', local_centers=(0.2, 0.5, 0.8), local_sigma=0.2, enrichment_centers=(), enrichment_sigma=0.08, svd_rcond=1e-11, derivative_weight=1.0, reference_points=100, collocation=160, selection_points=127, holdout_points=151, cluster_centers=(), cluster_fraction=0.25, max_nfev=80, ridge=0.0, continuation='petrov_tangent', max_step=0.5, min_step=1e-05, step_growth=1.4, step_shrink=0.5, max_retries=14, residual_tol=0.001, bc_tol=1e-08, solution_step=0.25, locked=())

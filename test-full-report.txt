@@ -1,0 +1,83 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.18, pytest-9.2.0, pluggy-1.7.0 -- /home/avk256/miniconda3/envs/fnbm/bin/python
+cachedir: .pytest_cache
+rootdir: /home/avk256/kafedra/FEM/Neural_ODE/jet_paper26/source/FNBM
+configfile: pyproject.toml
+collecting ... collected 51 items
+
+tests/test_fnbm.py::test_P01 PASSED                                      [  1%]
+tests/test_fnbm.py::test_basis PASSED                                    [  3%]
+tests/test_fnbm.py::test_P02 PASSED                                      [  5%]
+tests/test_fnbm.py::test_soft_bc PASSED                                  [  7%]
+tests/test_fnbm.py::test_B01[1.0] PASSED                                 [  9%]
+tests/test_fnbm.py::test_B01[2.0] PASSED                                 [ 11%]
+tests/test_fnbm.py::test_B01[4.0] PASSED                                 [ 13%]
+tests/test_fnbm.py::test_B01[6.0] PASSED                                 [ 15%]
+tests/test_fnbm.py::test_B02 PASSED                                      [ 17%]
+tests/test_fnbm.py::test_B03[fixed_load] PASSED                          [ 19%]
+tests/test_fnbm.py::test_B03[petrov_tangent] PASSED                      [ 21%]
+tests/test_fnbm.py::test_B03[solution_controlled] PASSED                 [ 23%]
+tests/test_fnbm.py::test_B04 PASSED                                      [ 25%]
+tests/test_fnbm.py::test_X01 PASSED                                      [ 27%]
+tests/test_fnbm.py::test_rejection PASSED                                [ 29%]
+tests/test_fnbm.py::test_mixed_physical_coordinates PASSED               [ 31%]
+tests/test_fnbm.py::test_local_retry_and_sweep PASSED                    [ 33%]
+tests/test_v020.py::test_grid_modes[uniform] PASSED                      [ 35%]
+tests/test_v020.py::test_grid_modes[midpoint] PASSED                     [ 37%]
+tests/test_v020.py::test_grid_modes[chebyshev] PASSED                    [ 39%]
+tests/test_v020.py::test_grid_modes[boundary_clustered] PASSED           [ 41%]
+tests/test_v020.py::test_grid_modes[interior_clustered] PASSED           [ 43%]
+tests/test_v020.py::test_grid_modes[multiregion_clustered] PASSED        [ 45%]
+tests/test_v020.py::test_grid_modes[residual_adaptive] PASSED            [ 47%]
+tests/test_v020.py::test_grid_modes[random] PASSED                       [ 49%]
+tests/test_v020.py::test_grid_modes[custom] PASSED                       [ 50%]
+tests/test_v020.py::test_independent_grid_cache PASSED                   [ 52%]
+tests/test_v020.py::test_svd_and_deep_basis[values] PASSED               [ 54%]
+tests/test_v020.py::test_svd_and_deep_basis[values_d1] PASSED            [ 56%]
+tests/test_v020.py::test_svd_and_deep_basis[values_d1_d2] PASSED         [ 58%]
+tests/test_v020.py::test_svd_and_deep_basis[weighted_derivatives] PASSED [ 60%]
+tests/test_v020.py::test_parity_and_local_enrichment[even-1] PASSED      [ 62%]
+tests/test_v020.py::test_parity_and_local_enrichment[odd--1] PASSED      [ 64%]
+tests/test_v020.py::test_custom_transform_and_composite PASSED           [ 66%]
+tests/test_v020.py::test_nested_auto_manual_locked PASSED                [ 68%]
+tests/test_v020.py::test_nonlinear_correctors[gauss_newton] PASSED       [ 70%]
+tests/test_v020.py::test_nonlinear_correctors[damped_gauss_newton] PASSED [ 72%]
+tests/test_v020.py::test_nonlinear_correctors[equilibrated_gauss_newton] PASSED [ 74%]
+tests/test_v020.py::test_nonlinear_correctors[trust_region] PASSED       [ 76%]
+tests/test_v020.py::test_nonlinear_correctors[levenberg_marquardt] PASSED [ 78%]
+tests/test_v020.py::test_equilibration PASSED                            [ 80%]
+tests/test_v020.py::test_petrov_parameter_derivative[auto] PASSED        [ 82%]
+tests/test_v020.py::test_petrov_parameter_derivative[analytical] PASSED  [ 84%]
+tests/test_v020.py::test_petrov_parameter_derivative[finite_difference] PASSED [ 86%]
+tests/test_v020.py::test_load_dependent_lifting_and_equilibrium PASSED   [ 88%]
+tests/test_v020.py::test_fourth_order PASSED                             [ 90%]
+tests/test_v020.py::test_radial_singular_and_independent_fields PASSED   [ 92%]
+tests/test_v020.py::test_material_continuation_and_transfer PASSED       [ 94%]
+tests/test_v020.py::test_blind_checkpoint_resume_and_exact_basis PASSED  [ 96%]
+tests/test_v020.py::test_reject_selection_invalid PASSED                 [ 98%]
+tests/test_v020.py::test_strict_rollback_and_batch PASSED                [100%]
+
+=============================== warnings summary ===============================
+tests/test_fnbm.py::test_P02
+  /home/avk256/miniconda3/envs/fnbm/lib/python3.11/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/avk256/kafedra/FEM/Neural_ODE/jet_paper26/source/FNBM/test-report.xml -
+============================= slowest 15 durations =============================
+0.91s setup    tests/test_fnbm.py::test_P02
+0.49s call     tests/test_v020.py::test_blind_checkpoint_resume_and_exact_basis
+0.42s call     tests/test_fnbm.py::test_X01
+0.37s call     tests/test_v020.py::test_strict_rollback_and_batch
+0.30s call     tests/test_v020.py::test_load_dependent_lifting_and_equilibrium
+0.23s call     tests/test_fnbm.py::test_local_retry_and_sweep
+0.20s call     tests/test_v020.py::test_fourth_order
+0.20s call     tests/test_v020.py::test_material_continuation_and_transfer
+0.12s call     tests/test_v020.py::test_parity_and_local_enrichment[odd--1]
+0.11s call     tests/test_fnbm.py::test_B04
+0.10s call     tests/test_v020.py::test_parity_and_local_enrichment[even-1]
+0.08s call     tests/test_fnbm.py::test_B03[petrov_tangent]
+0.08s call     tests/test_fnbm.py::test_B03[solution_controlled]
+0.08s call     tests/test_fnbm.py::test_B03[fixed_load]
+0.07s call     tests/test_v020.py::test_nonlinear_correctors[trust_region]
+======================== 51 passed, 1 warning in 5.79s =========================

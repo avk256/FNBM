@@ -54,7 +54,7 @@ class FNBMPath:
 
 class FNBMExperimentResult:
     def __init__(self,adapter,model,runtime):
-        self.final_config=adapter.WORKING_CFG; self.initial_config=adapter.initial_config; self.paths=[model.fnbm_path()]; self.stage_history=copy.deepcopy(adapter.logs); self.runtime=runtime; self._model=model
+        self.manual_history=copy.deepcopy(getattr(adapter,"manual_history",[])); self.final_config=adapter.WORKING_CFG; self.initial_config=adapter.initial_config; self.paths=[model.fnbm_path()]; self.stage_history=copy.deepcopy(adapter.logs); self.runtime=runtime; self._model=model
         self.candidate_results=[{'stage':s['stage'],**c} for s in self.stage_history for c in s['candidates']]; self.failed_cases=[c for c in self.candidate_results if c['status']=='failed']
     @property
     def holdout_metrics(self): return self.paths[-1].validate()
@@ -73,6 +73,6 @@ class FNBMExperimentResult:
         from pathlib import Path
         from dataclasses import asdict
         path=Path(path); self.paths[-1].export(path); self.initial_config.fnbm_save(path/'initial_config.json'); self.final_config.fnbm_save(path/'final_config.json')
-        (path/'config_history.json').write_text(json.dumps(self.stage_history,indent=2,allow_nan=False)); self.stage_table().to_csv(path/'adaptation_stages.csv',index=False); self.candidate_table().to_csv(path/'candidate_results.csv',index=False)
+        (path/'manual_config_history.json').write_text(json.dumps(self.manual_history,indent=2,allow_nan=False)); (path/'config_history.json').write_text(json.dumps(self.stage_history,indent=2,allow_nan=False)); self.stage_table().to_csv(path/'adaptation_stages.csv',index=False); self.candidate_table().to_csv(path/'candidate_results.csv',index=False)
         import pandas as pd
         pd.DataFrame([self.basis_diagnostics]).to_csv(path/'basis_diagnostics.csv',index=False)

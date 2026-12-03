@@ -24,6 +24,12 @@ class FNBMProblem:
     def fnbm_observables(self,solution): return {}
     def fnbm_critical_points(self): return ()
     def fnbm_control_quantity(self,solution): return None
+    def fnbm_initial_guess(self,x,parameters): return None
+    def fnbm_initial_guess_derivatives(self,x,parameters,order=1): return None
+    def fnbm_linearized_guess(self,x,parameters,order=0): return None
+    def fnbm_initial_guess_source(self): return 'user_approximation'
+    def fnbm_field_scales(self): return np.ones(self.nfields)
+    def fnbm_admissible_transition(self,previous,candidate): return True
     def fnbm_initial_state(self,x,load): return self.fnbm_initial(x,load)
     def fnbm_metadata(self): return {'problem':type(self).__name__,'interval':list(self.interval),'nfields':self.nfields,'order':self.order}
     def fnbm_parameter_derivative(self,solver,c,load): return None

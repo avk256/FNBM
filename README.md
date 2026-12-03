@@ -1,119 +1,92 @@
-# FNBM 0.2.0rc1 — Fixed Neural Basis Method
+# FNBM 0.2.0rc2 — Fixed Neural Basis Method
 
-Універсальне CPU-ядро для одновимірних лінійних і нелінійних крайових задач та змішаних систем ODE. Параметри нейронного словника фіксовані; обчислюються коефіцієнти базису. Версія є кандидатом v0.2.0; повна верифікація дев'яти задач пластин ще не виконана. Див. REQUIREMENTS_STATUS.md.
+Експериментальне оновлення rc1 для стійкості нелінійного продовження. Старий API збережено; попередній опис API — `README_v0.2.0rc1.md`. Нові можливості не залежать від механічної постановки. Ціль Fig. 12 (L2 ≤ 1%) ще не верифікована.
 
-## Локальне оновлення (Linux, Conda)
+## Локальне оновлення
 
-Розпакуйте ZIP в окремий каталог, не перезаписуючи попередню версію до перевірки.
+Розпакувати ZIP в окремий каталог, перейти в нього, виконати:
 
 ```bash
-unzip FNBM_v0.2.0rc1.zip
-cd FNBM_v0.2.0rc1
 conda activate fnbm
 python -m pip install -e '.[test]'
-python -m pip check
 python -c 'import fnbm; print(fnbm.__version__, fnbm.__file__)'
-```
-
-Очікувана версія: `0.2.0rc1`; шлях імпорту має вести до `src/fnbm` нового каталогу. Якщо старе середовище працювало, PyTorch перевстановлювати не потрібно. Для нового незалежного середовища:
-
-```bash
-conda env create -n fnbm020 -f environment.yml
-conda activate fnbm020
-python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-python -m pip install -e '.[test]'
-```
-
-## Тестування
-
-```bash
+python -m pip check
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-python -m pytest tests/test_fnbm.py -v
-python -m pytest tests/test_v020.py -v
 python -m pytest -v --junitxml=test-report.xml
 ```
 
-Швидкі тести: `python -m pytest -q -m 'not integration'`. Інтеграційні: `python -m pytest -q -m integration`. Звіт попередньої версії збережено як `test-report-v010.xml`; новий фактичний звіт — `test-report.xml`, текстовий — `TEST_RESULTS.txt`. 18 попереджень PyTorch щодо `torch.jit.script` у перевіреному середовищі не приховано. Сумісність із Conda Python 3.11 треба перевірити локально; фактичний тест виконано на Python 3.13.5.
+Для нового середовища: `conda env create -f environment.yml`, `conda activate fnbm`, потім за потреби встановити CPU PyTorch (`python -m pip install torch --index-url https://download.pytorch.org/whl/cpu`) і виконати команди вище. Для локальної перевірки лише нових функцій: `python -m pytest tests/test_rc2.py -v`.
 
-## Короткий API
-
-```python
-from fnbm import FNBM, FNBMConfig, FNBMBratu, FNBMAdapter, AdaptationPlan
-cfg = FNBMConfig(corrector_method='damped_gauss_newton', continuation='secant')
-solver = FNBM(FNBMBratu(), cfg)
-path = solver.solve([0.25, 0.5, 1.0])
-print(path.to_dataframe())
-print(path.validate().to_dataframe())
-path.export('runs/bratu')
-```
-
-Збережено старі `fnbm_solve`, `fnbm_predict`, `fnbm_export`, `fnbm_restore`. `fnbm_solve` повертає solver, `solve` повертає FNBMPath. Не змішуйте їхні типи результату.
-
-## Автоматична конфігурація
+## Незалежні пороги
 
 ```python
-from fnbm import (FNBMConfig, FNBMAdapter, FNBMPoisson, BasisConfig,
-                  CorrectorConfig, ContinuationConfig, AdaptationConfig,
-                  AdaptationPlan)
-cfg = FNBMConfig(
-    basis=BasisConfig(raw_features='Auto', keep_features='Auto', dictionary='Auto',
-                      svd_rcond='Auto', seed=42),
-    corrector=CorrectorConfig(method='Auto', damping='Auto'),
-    continuation=ContinuationConfig(method='Auto', max_step='Auto'),
-    adaptation=AdaptationConfig(locked=('basis.seed',)))
-adapter = FNBMAdapter(FNBMPoisson(), cfg, plan=AdaptationPlan.default())
-result = adapter.adapt([0.5, 1.0])
-WORKING_CFG = result.final_config
-print(result.stage_table())
-print(result.candidate_table())
-print(result.holdout_metrics.to_dataframe())  # лише після вибору конфігурації
-result.export('runs/poisson_adaptation')
+from fnbm import FNBMConfig
+cfg = FNBMConfig(basis_svd_rcond=1e-9,
+                 corrector_lstsq_rcond=1e-13,
+                 tangent_lstsq_rcond=1e-13,
+                 projection_lstsq_rcond=None)
 ```
 
-Плоска конфігурація залишається сумісною з v0.1.0: поля можуть змінюватися адаптером, якщо вони не в `locked`. Вкладені явні значення блокуються; `Auto` дозволяє перебір відповідного поля, `Inherit` залишає поточне значення. Фізичні tolerances не послаблюються. `FNBMConfig.auto(...)` підтримує псевдоніми `corrector`, `basis_dimension`, `local_enrichment`. Не всі налаштування мають автоматичні сітки кандидатів.
+`None` успадковує `svd_rcond`; `'backend'` для МНК означає NumPy default (`rcond=None`). SVD базису має окремий поріг. Якщо legacy-поріг відрізняється від стандартного 1e-9 та одночасно задано інший явний поріг базису, конфігурація відхиляється. SciPy TRF/LM не використовують NumPy-поріг МНК: зміна `corrector_lstsq_rcond` впливає на прямі МНК/Gauss–Newton, а не внутрішній SciPy solver. 1e-13 — експериментальний кандидат, не новий default.
 
-Stage 0: validation; 1: continuation; 2: basis/SVD; 3: corrector; 4: spatial adaptation; 5: seed robustness (без вибору найкращого seed за замовчуванням); 6: final calculation. Можна передати `grids={stage: [dict(...), ...]}` для перевизначення кандидатів. `AdaptationPlan` також підтримує декларативні `ValidationStage`, `ContinuationSweep`, `BasisSweep`, `CorrectorSweep`, `SpatialAdaptationStage`, `SeedRobustnessStage`, `FinalCalculationStage`.
+## Подвійна корекція
 
 ```python
-adapter = FNBMAdapter(FNBMPoisson(), FNBMConfig())
-adapter.fnbm_stage(0, [0.5, 1.0])
-adapter.fnbm_checkpoint('runs/checkpoint')
-adapter = FNBMAdapter.fnbm_resume(FNBMPoisson(), 'runs/checkpoint')
-result = adapter.adapt([0.5, 1.0])
+from dataclasses import replace
+cfg = replace(cfg, corrector_method='damped_gauss_newton',
+              first_step_iterations=8, next_step_iterations=8,
+              final_iterations=8, final_correction_mode='always')
 ```
 
-Відновлення продовжує ще не пройдені етапи. Використовуйте той самий набір цільових навантажень, постановку задачі та план; для нового експерименту створіть новий adapter. Selection використовується для ранжування, holdout — для незалежної верифікації після фіксації конфігурації. Не передавайте аналітичні або BVP-профілі як initial guess під час blind adaptation.
+`on_rejection` (default), `always`, `adaptive`. Останній режим використовує евристики RMS до/після корекції, відстань predictor–corrector та зміну контрольної величини. Бюджети обчислюються заново для кожної спроби; повторна спроба першого ненульового інкременту зберігає first budget. У журналі `first_budget`, `final_budget`, `first_iterations`, `final_iterations`, `first_corrector`, `final_corrector`. Для SciPy лічильник означає nfev, для GN — ітерації, для лінійної задачі — один МНК. Початковий рівноважний стан, якщо увімкнено, коригується окремо за legacy-поведінкою.
 
-## Інтерфейс задачі
+## Початкове поле та проєкція
 
-`FNBMProblem`: `interval`, `nfields`, `order`, `linear`; `fnbm_mask(s,field[,load])`, `fnbm_lift(s,field[,load])`, `fnbm_residual(x,fields,load)` або `fnbm_residual_blocks(x,fields,load[,physics])`, `fnbm_bc`, `fnbm_admissible`, `fnbm_prepare_physics`, `fnbm_residual_scales`, `fnbm_bc_scales`, `fnbm_initial_state`, `fnbm_field_names`, `fnbm_control_quantity`, `fnbm_observables`, `fnbm_critical_points`, `fnbm_metadata`. `x` — фізичні координати, `s` — нормалізовані [0,1], `fields[k]` — похідні порядку k у фізичних координатах, розмір (N,nfields). Використовуйте torch.float64 і диференційовні torch-операції. Масштаби нев'язок — додатні множники. `bc_tol` контролює немасштабовані BC. `initial_equilibrium=True` вмикає окрему перевірку початкової рівноваги.
+Default `initial_guess_strategy='legacy'` зберігає rc1. Доступні `zero`, `previous_state`, `tangent`, `secant` (перший крок використовує наявний predictor), `user_defined`, `linearized_problem`, `transferred_solution` (передати уже проєктовані коефіцієнти `initial`), `auto`. Стратегія застосовується на першому ненульовому інкременті та всіх його повторах. Далі — звичайний continuation. Auto порівнює попередній стан, predictor і доступне користувацьке поле за training RMS; якщо hook недоступний, fallback до predictor з поясненням.
 
-`GridSpec` використовує нормалізовані координати, `CriticalPoint` — фізичні. Для сингулярного r=0 використовуйте внутрішні сітки та регулярні BC. `input_mode='even'/'odd'` забезпечує парність/непарність відносно нормалізованого нуля базису, а не довільної фізичної точки. `LocalEnrichment(center,width,kind='hermite')` додає детерміновані локальні функції.
+У прикладному класі `FNBMProblem` перевизначити `fnbm_initial_guess(x, parameters)` і за потреби `fnbm_initial_guess_derivatives(x, parameters, order)`. Значення — numpy-масив `(len(x), nfields)` на фізичних координатах; похідні — за фізичною координатою. `parameters['load']` — поточне пробне навантаження. `fnbm_linearized_guess(x, parameters, order)` — альтернативний hook для зовнішнього лінеаризованого поля. `fnbm_initial_guess_source()` декларує походження; дозволено `user_approximation`, `linearized_problem`, `transferred_solution`. Не передавати нелінійний еталон; бібліотека не може самостійно встановити фактичне походження довільного callback.
+
+```python
+cfg = replace(cfg, initial_guess_strategy='user_defined',
+              projection_orders=(0,1), projection_weights=(1.,.25))
+# або окреме проєктування:
+c = solver.project(lambda x,p,k: field(x,p,k),
+                   derivative_orders=(0,1), derivative_weights=(1.,.25),
+                   regularization=0., parameters={'load':.1})
+```
+
+Множники рядків: `weight[k] * (b-a)**k / field_scale[j]`. У функціоналі вони входять у квадраті. `fnbm_field_scales()` задає додатні масштаби полів. Проєкція враховує lifting і маску; діагностика `solver.projection_diagnostics`. `fnbm_transfer_solution` використовує той самий механізм. Залежність lifting від матеріальних параметрів визначає прикладний об'єкт, не довільні ключі словника `parameters`.
+
+## Контроль гілки
+
+Перевизначити `fnbm_admissible(x,fields,load)` і `fnbm_admissible_transition(previous,candidate)`; другий hook отримує два FNBMSolution. Для прикладної задачі перевіряти знак поля та монотонність фізичної величини лише там, де це обґрунтовано. Наприклад, `candidate.predict(x)` та `previous.predict(x)`. Задати `acceptance_grid=GridSpec('midpoint', 201)` або іншу фіксовану сітку; без явної сітки перевірка при перевизначеному transition hook використовує selection. Holdout не використовується. Відхилення не змінює прийнятий стан.
+
+## Адаптація
+
+```python
+from fnbm import FNBMAdapter, FNBMPoisson, FNBMBratu
+adapter=FNBMAdapter(FNBMPoisson(), cfg)
+adapter.fnbm_update_config({'collocation':200, 'max_step':.025})
+# ручні параметри блокуються за замовчуванням; попередні етапи архівуються,
+# наступний adapt починає новий цикл.
+paths=adapter.fnbm_adapt_cases(
+    {'P':FNBMPoisson(), 'B':FNBMBratu()},
+    {'P':[.25,.5], 'B':[.25,.5]}, stage=3,
+    candidates=[{}, {'row_equilibration':True}, {'column_equilibration':True}])
+```
+
+Multi-case — окремий sweep одного етапу, не автоматично весь план. Кожен випадок повинен досягти цільових навантажень і пройти selection/BC/admissibility та, якщо ввімкнено, rank gate. Оцінка нормована на residual_tol; середнє/максимум по навантаженнях, потім по випадках. `near_best_rel`/`near_best_abs` для додаткового вибору меншого базису та часу. Повертає FNBMBatchResult, конфігурацію — через adapter.WORKING_CFG, метрики — adapter.logs. Збереження кожного path окремо; багатовипадковий checkpoint не реалізовано. Для ручного оновлення використовувати `fnbm_update_config`, а не присвоєння WORKING_CFG.
 
 ## Google Colab
 
-Після завантаження ZIP у Colab:
-
 ```python
-!unzip -q -o /content/FNBM_v0.2.0rc1.zip -d /content
-%pip install -e '/content/FNBM_v0.2.0rc1[test]'
+# Після завантаження архіву:
+!unzip -q -o FNBM_v0.2.0rc2.zip -d /content
+%pip install -e '/content/FNBM_v0.2.0rc2[test]'
 ```
 
-Перевірка:
+Після власної публікації та тегу: `%pip install git+https://github.com/avk256/FNBM.git@v0.2.0rc2`. GitHub не змінено; Colab не запускався в цій перевірці.
 
-```python
-%cd /content/FNBM_v0.2.0rc1
-!OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m pytest -q
-```
+## Контрольовані експерименти Plaut 5
 
-Після публікації вихідного коду у власному репозиторії та створення Git-тега `v0.2.0rc1` можна використовувати `%pip install git+https://github.com/avk256/FNBM.git@v0.2.0rc1`. Тег не створено і код не опубліковано від імені користувача. Реальний Colab не тестувався. Для поточного ядра CPU достатньо.
-
-## Файли результатів
-
-`config.json`, `basis.json` (ваги та SVD), `grids.npz`, `coefficients.npy`, `history.npz`, `metadata.json`, `run.json`, `solution.csv`, `solution_path.csv`, `continuation_trace.csv`, `holdout_metrics.csv`. Адаптація додатково зберігає `initial_config.json`, `final_config.json`, `config_history.json`, `adaptation_stages.csv`, `candidate_results.csv`, `basis_diagnostics.csv`.
-
-`FNBM.fnbm_restore(problem, path)` потребує тієї самої постановки задачі, фізичних параметрів і custom callbacks. Для старих архівів без basis.json виконується повторна генерація. Не використовуйте неперевірені чужі файли як наукові еталони.
-
-## Межі версії
-
-Плоскі модулі замість глибокої ієрархії підпакетів; реалізовано основні розширення ядра, але не перенесено 9 ноутбуків Plaut/Golmakani. Не підтверджено точність їхніх кривих і таблиць. Псевдодугове продовження, 2D/3D, weak formulation, R-функції, domain decomposition, operator-aware SVD і GPU optimization відкладено згідно з планом. Повний статус див. REQUIREMENTS_STATUS.md.
+Зафіксувати базис (ваги, SVD), сітки, seed, фізичні допуски. Початкова конфігурація для порівняння з v9: `max_step=.025, collocation=200, derivative_weight=.2, first_step_iterations=8, next_step_iterations=8, final_iterations=8, final_correction_mode='always'`. Спочатку змінювати одну групу параметрів за раз: пороги МНК, режим корекції, крок, equilibration, ініціалізацію. Зберігати training/selection метрики й конфігурацію до незалежного BVP. Зовнішнє лінійне поле має залишитися у EdgeMomentProblem. A/B/C/D: zero/tangent/user_defined з orders=(0,)/user_defined з orders=(0,1); E — окрема математична постановка з lifting. Почати з xi=45,60,75, далі всі 8 кривих. Після перегляду holdout для нового підбору потрібна нова незалежна сітка. Ціль L2 ≤ 1% не підтверджено в цьому релізі.

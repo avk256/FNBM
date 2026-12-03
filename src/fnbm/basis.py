@@ -38,7 +38,7 @@ class FNBMBasis:
             Hx=blocks[1]; gamma=cfg.derivative_weight*torch.sqrt(torch.mean(H**2))/torch.sqrt(torch.mean(Hx**2)).clamp_min(1e-30); scaled=[H,gamma*Hx]
         else: scaled=[h*weights[k]*torch.sqrt(torch.mean(H**2))/torch.sqrt(torch.mean(h**2)).clamp_min(1e-30) for k,h in enumerate(blocks)]
         A=torch.cat(scaled); _,S,Vh=torch.linalg.svd(A,full_matrices=False)
-        rank=int((S>S[0]*cfg.svd_rcond).sum()); self.m=min(cfg.keep_features,rank)
+        rank=int((S>S[0]*cfg.fnbm_rcond("basis")).sum()); self.m=min(cfg.keep_features,rank)
         if self.m<1: raise ValueError('Empty basis')
         V=Vh[:self.m].T
         if cfg.svd_mode=='values_d1': scale=torch.sqrt(torch.mean((H@V)**2,0)+cfg.derivative_weight**2*torch.mean((blocks[1]@V)**2,0)).clamp_min(1e-12)

@@ -31,6 +31,7 @@ class BasisConfig(_Section):
     enrichment_sigma: object = None
     deterministic_centers: object = None
     svd_rcond: object = None
+    basis_svd_rcond: object = None
     svd_mode: object = None
     derivative_weight: object = None
     derivative_weights: object = None
@@ -47,6 +48,8 @@ class CorrectorConfig(_Section):
     first_step_iterations: object = None
     next_step_iterations: object = None
     final_iterations: object = None
+    final_correction_mode: object = None
+    corrector_lstsq_rcond: object = None
     row_equilibration: object = None
     column_equilibration: object = None
     row_scale_min: object = None
@@ -69,6 +72,8 @@ class ContinuationConfig(_Section):
     solution_step: object = None
     tangent_method: object = None
     tangent_damping: object = None
+    tangent_lstsq_rcond: object = None
+    initial_guess_strategy: object = None
     initial_equilibrium: object = None
     linearized_first_step: object = None
     warmup_targets: object = None
@@ -101,6 +106,16 @@ class FNBMConfig:
     enrichment_centers: tuple = ()
     enrichment_sigma: float = 0.08
     svd_rcond: float = 1e-9
+    basis_svd_rcond: float | None = None
+    corrector_lstsq_rcond: float | str | None = None
+    tangent_lstsq_rcond: float | str | None = None
+    projection_lstsq_rcond: float | str | None = None
+    final_correction_mode: str = 'on_rejection'
+    initial_guess_strategy: str = 'legacy'
+    projection_orders: tuple = (0,)
+    projection_weights: tuple = (1.,)
+    projection_regularization: float = 0.
+    acceptance_grid: object = None
     derivative_weight: float = 1.
     reference_points: int = 100
     collocation: int = 80
@@ -158,6 +173,11 @@ class FNBMConfig:
     continuation_config: InitVar[ContinuationConfig | None] = None
     adaptation: InitVar[AdaptationConfig | None] = None
 
+    def fnbm_rcond(self, operation):
+        key={'basis':'basis_svd_rcond','corrector':'corrector_lstsq_rcond','tangent':'tangent_lstsq_rcond','projection':'projection_lstsq_rcond'}[operation]
+        v=getattr(self,key)
+        return self.svd_rcond if v is None else (None if v=='backend' else v)
+
     def __post_init__(self,basis,corrector,continuation_config,adaptation):
         # Resolve section-style requests to the legacy flat configuration.
         # Explicit section values are manual; Auto values are mutable; Inherit uses current defaults.
@@ -204,6 +224,20 @@ class FNBMConfig:
         if self.dictionary in ('local_pou','multiscale_local') and not self.local_centers:
             raise ValueError('Local centers required')
         if self.dictionary=='composite' and (not self.dictionary_components or set(self.dictionary_components)-{'single','multiscale','local_pou','multiscale_local'}): raise ValueError('Invalid composite dictionary')
+        import math
+        for key in ('svd_rcond','basis_svd_rcond','corrector_lstsq_rcond','tangent_lstsq_rcond','projection_lstsq_rcond'):
+            v=getattr(self,key)
+            if v is None and key!='svd_rcond': continue
+            if v=='backend' and key not in ('svd_rcond','basis_svd_rcond'): continue
+            if not isinstance(v,(int,float)) or not math.isfinite(v) or not 0<v<1: raise ValueError(f'Invalid {key}')
+        if self.basis_svd_rcond is not None and self.svd_rcond!=1e-9 and self.svd_rcond!=self.basis_svd_rcond: raise ValueError('Conflicting legacy and basis SVD thresholds')
+        if self.final_correction_mode not in ('on_rejection','always','adaptive'): raise ValueError('Invalid final correction mode')
+        if self.initial_guess_strategy not in ('legacy','zero','previous_state','tangent','secant','user_defined','linearized_problem','transferred_solution','auto'): raise ValueError('Invalid initial guess strategy')
+        for k in ('projection_orders','projection_weights'):
+            object.__setattr__(self,k,tuple(getattr(self,k)))
+        if isinstance(self.acceptance_grid,dict):
+            from .grids import GridSpec
+            object.__setattr__(self,'acceptance_grid',GridSpec(**self.acceptance_grid))
         if set(self.locked)-set(asdict(self)):
             raise ValueError('Unknown locked field')
 

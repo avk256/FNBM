@@ -38,11 +38,13 @@ class FNBM:
         if grid_states is not None: self.nodes,self.selection,self.holdout=[np.asarray(grid_states[k]) for k in ('train','selection','holdout')]
         if np.intersect1d(self.nodes,self.holdout).size or np.intersect1d(self.selection,self.holdout).size: raise ValueError('Overlapping holdout grid')
         if np.intersect1d(self.nodes,self.selection).size: raise ValueError('Training and selection grids overlap')
+        self.acceptance = np.asarray(grid_states['acceptance']) if grid_states is not None and 'acceptance' in grid_states else self.selection.copy() if self.cfg.acceptance_grid is None else self.a+(self.b-self.a)*self.cfg.acceptance_grid.fnbm_nodes()
+        if np.intersect1d(self.acceptance,self.holdout).size: raise ValueError('Acceptance and holdout overlap')
         self.fnbm_refresh_cache()
         self.c=np.zeros(self.offsets[-1]); self.load=0.
 
     def fnbm_refresh_cache(self):
-        self.cache={k:self.fnbm_precompute(x) for k,x in [('train',self.nodes),('selection',self.selection),('bc',np.array([self.a,self.b]))]}
+        self.cache={k:self.fnbm_precompute(x) for k,x in [('train',self.nodes),('selection',self.selection),('bc',np.array([self.a,self.b])),('acceptance',self.acceptance)]}
         self.physics={k:self.problem.fnbm_prepare_physics(v[0]) for k,v in self.cache.items()}
         self._dynamic_cache={}
         for scale in [*self.problem.fnbm_residual_scales().values(), self.problem.fnbm_bc_scales()]:
@@ -126,9 +128,12 @@ class FNBM:
         r=self.fnbm_residual(c,load,kind).detach().numpy(); bc=self._cache_at('bc',load); b=self.problem.fnbm_bc(bc[0],self.fnbm_fields(torch.as_tensor(c,dtype=D),bc),load).detach().numpy()
         return {'rms':fnbm_rms(r),'max':float(np.max(np.abs(r))),'bc_max':float(np.max(np.abs(b))) if b.size else 0.,'blocks':{k:{'rms':fnbm_rms(v.detach().numpy()),'max':float(v.detach().abs().max())} for k,v in self.fnbm_residual_blocks(c,load,kind).items()}}
 
+    def project(self,initial_field,derivative_orders=(0,),derivative_weights=None,regularization=0.,parameters=None,x=None):
+        from .projection import fnbm_project_field
+        return fnbm_project_field(self,initial_field,derivative_orders,derivative_weights,regularization,parameters,x)
+
     def fnbm_project(self,values,x=None,load=0.):
-        cache=self.fnbm_precompute(self.nodes if x is None else x,load=load); _,M,L=cache
-        return np.concatenate([np.linalg.lstsq(M[0][j].numpy(),np.asarray(values)[:,j]-L[0][:,j].numpy(),rcond=self.cfg.svd_rcond)[0] for j in range(self.problem.nfields)])
+        return self.project(values,parameters={'load':load},x=x)
 
     def fnbm_correct(self,c,load):
         def fun(v):
@@ -137,7 +142,8 @@ class FNBM:
         def jac(v):
             J=self.fnbm_jacobian(v,load)
             return np.vstack((J,np.sqrt(self.cfg.ridge)*np.eye(len(v)))) if self.cfg.ridge else J
-        result,self.iterations=correct(fun,jac,c,self.cfg,self.problem.linear,getattr(self,'_iteration_budget',None),physical_fun=lambda v:self.fnbm_residual(v,load).detach().numpy())
+        self.corrector_diagnostics=[]
+        result,self.iterations=correct(fun,jac,c,self.cfg,self.problem.linear,getattr(self,'_iteration_budget',None),physical_fun=lambda v:self.fnbm_residual(v,load).detach().numpy(),diagnostics=self.corrector_diagnostics)
         return result
 
     def fnbm_tangent(self,c,load):
@@ -153,7 +159,7 @@ class FNBM:
         if r is None:
             h=1e-5*max(1,abs(load)); r=(self.fnbm_residual(c,load+h)-self.fnbm_residual(c,load-h)).detach().numpy()/(2*h)
         if cfg.tangent_damping: J=np.vstack((J,np.sqrt(cfg.tangent_damping)*np.eye(len(c)))); r=np.r_[r,np.zeros(len(c))]
-        return np.linalg.lstsq(J,-np.asarray(r),rcond=cfg.svd_rcond)[0]
+        return np.linalg.lstsq(J,-np.asarray(r),rcond=cfg.fnbm_rcond("tangent"))[0]
 
     def fnbm_accept(self,c,load,kind='train'):
         m=self.fnbm_metrics(c,load,kind); cache=self._cache_at(kind,load)
@@ -169,6 +175,7 @@ class FNBM:
             if not self.fnbm_accept(v,self.load):
                 self.trace.append({'load':self.load,'step':0.,'status':'rejected','reason':'Initial equilibrium rejected'}); self.runtime=time.perf_counter()-started; raise RuntimeError('Initial equilibrium rejected')
             self.c=v; self.trace.append({'load':self.load,'step':0.,'status':'accepted','iterations':self.iterations,**self.fnbm_metrics(v,self.load,'train')})
+        first_nonzero=True
         warm=[float(t) for t in cfg.warmup_targets if start_load<t<targets[-1]]; sequence=sorted(set(warm+targets.tolist())); previous=None
         try:
             for target in sequence:
@@ -177,22 +184,42 @@ class FNBM:
                     first=False; d=min(step,target-self.load); accepted=False
                     for _ in range(cfg.max_retries):
                         trial=self.load+d
+                        attempt={'load':float(trial),'step':float(d),'first_budget':int((cfg.first_step_iterations if first_nonzero else cfg.next_step_iterations) or cfg.max_nfev),'final_budget':0,'first_iterations':0,'final_iterations':0}
+                        self._iteration_budget=attempt['first_budget']
                         try:
                             guess=self.c.copy()
                             if d and cfg.continuation=='secant' and previous is not None and self.load!=previous[0]: guess+=d*(self.c-previous[1])/(self.load-previous[0])
                             elif d and (cfg.continuation in ('petrov_tangent','secant') or (previous is None and cfg.linearized_first_step)): guess+=d*self.fnbm_tangent(self.c,self.load)
+                            if d and first_nonzero:
+                                from .initialization import fnbm_initial_guess
+                                guess,info=fnbm_initial_guess(self,guess,trial,initial)
+                                attempt.update(info)
+                            before=self.fnbm_metrics(guess,trial,'train')['rms']
                             v=self.fnbm_correct(guess,trial)
-                            if not self.fnbm_accept(v,trial) and cfg.final_iterations:
+                            attempt['first_iterations']=int(self.iterations); attempt['first_corrector']=getattr(self,'corrector_diagnostics',[])
+                            after=self.fnbm_metrics(v,trial,'train')['rms']
+                            distance=float(np.linalg.norm(v-guess)); attempt.update(predictor_corrector_distance=distance,residual_before=before,residual_after=after)
+                            valid=self.fnbm_accept(v,trial)
+                            q0=self.problem.fnbm_control_quantity(FNBMSolution(self,self.c,self.load)); q1=self.problem.fnbm_control_quantity(FNBMSolution(self,v,trial))
+                            qchange=None if q0 is None or q1 is None else float(abs(q1-q0))
+                            attempt['control_change']=qchange
+                            adaptive=(not valid or (after>0.5*before and after>0.1*cfg.residual_tol) or distance>0.1*(1+np.linalg.norm(v)) or (qchange is not None and qchange>0.5*cfg.solution_step))
+                            if cfg.final_iterations and (not valid or cfg.final_correction_mode=='always' or (cfg.final_correction_mode=='adaptive' and adaptive)):
+                                attempt['final_budget']=cfg.final_iterations
                                 self._iteration_budget=cfg.final_iterations; v=self.fnbm_correct(v,trial)
+                                attempt['final_iterations']=int(self.iterations); attempt['final_corrector']=getattr(self,'corrector_diagnostics',[])
                             if cfg.continuation=='solution_controlled' and d:
                                 q0=self.problem.fnbm_control_quantity(FNBMSolution(self,self.c,self.load))
                                 q1=self.problem.fnbm_control_quantity(FNBMSolution(self,v,trial))
                                 delta=np.max(np.abs(self.fnbm_predict(self.nodes,v,load=trial)-self.fnbm_predict(self.nodes,self.c,load=self.load))) if q0 is None or q1 is None else abs(q1-q0)
                                 if delta>cfg.solution_step: raise ValueError('solution increment too large')
                             if not self.fnbm_accept(v,trial): raise ValueError('physical residual/BC/admissibility rejected')
-                            previous=(self.load,self.c.copy()); self.c=v; self.load=trial; self.trace.append({'load':trial,'step':d,'status':'accepted','iterations':self.iterations,**self.fnbm_metrics(v,trial,'train')}); accepted=True; step=min(cfg.max_step,max(cfg.min_step,d*cfg.step_growth)); self._iteration_budget=cfg.next_step_iterations or cfg.max_nfev; break
+                            if (cfg.acceptance_grid is not None or type(self.problem).fnbm_admissible_transition is not FNBMProblem.fnbm_admissible_transition) and not self.fnbm_accept(v,trial,'acceptance'): raise ValueError('Acceptance grid rejected')
+                            if d and not self.problem.fnbm_admissible_transition(FNBMSolution(self,self.c,self.load),FNBMSolution(self,v,trial)): raise ValueError('Physical transition rejected')
+                            if d: first_nonzero=False
+                            previous=(self.load,self.c.copy()); self.c=v; self.load=trial; self.trace.append({**attempt,'status':'accepted','iterations':attempt['first_iterations']+attempt['final_iterations'],**self.fnbm_metrics(v,trial,'train')}); accepted=True; step=min(cfg.max_step,max(cfg.min_step,d*cfg.step_growth)); self._iteration_budget=cfg.next_step_iterations or cfg.max_nfev; break
                         except (ValueError,RuntimeError,np.linalg.LinAlgError) as e:
-                            self.trace.append({'load':trial,'step':d,'status':'rejected','reason':str(e)}); self._iteration_budget=cfg.next_step_iterations or cfg.max_nfev; d*=cfg.step_shrink
+                            self.trace.append({**attempt,'status':'rejected','reason':str(e)}); self._iteration_budget=cfg.next_step_iterations or cfg.max_nfev; d*=cfg.step_shrink
                             if d<cfg.min_step: break
                     if not accepted: raise RuntimeError(f'No acceptable increment at {self.load} -> {target}')
                 if target in targets: self.history.append((float(target),self.c.copy()))
@@ -205,14 +232,7 @@ class FNBM:
     def fnbm_path(self): return FNBMPath(self)
 
     def fnbm_transfer_solution(self,previous_solution,derivative_orders=(0,1,2),weights=None):
-        x=self.nodes; load=previous_solution.load; weights=weights or (1.,)*len(derivative_orders)
-        if len(weights)!=len(derivative_orders) or min(weights)<0 or not any(weights): raise ValueError('Invalid transfer weights')
-        _,M,L=self.fnbm_precompute(x,max(derivative_orders),load=load); result=[]
-        for j in range(self.problem.nfields):
-            A=np.vstack([w*M[k][j].numpy() for k,w in zip(derivative_orders,weights)])
-            y=np.concatenate([w*(previous_solution.derivative(x,k)[:,j]-L[k][:,j].numpy()) for k,w in zip(derivative_orders,weights)])
-            result.append(np.linalg.lstsq(A,y,rcond=self.cfg.svd_rcond)[0])
-        return np.concatenate(result)
+        return self.project(lambda x,p,k:previous_solution.derivative(x,k), derivative_orders,weights,parameters={'load':previous_solution.load})
 
     transfer_solution=fnbm_transfer_solution
 
@@ -272,7 +292,7 @@ class FNBM:
     def fnbm_diagnostics(self,c=None,load=None):
         c=self.c if c is None else c; load=self.load if load is None else load
         singular=np.linalg.svd(self.fnbm_jacobian(c,load),compute_uv=False)
-        rank=int(np.sum(singular>singular[0]*self.cfg.svd_rcond)) if len(singular) else 0
+        rank=int(np.sum(singular>singular[0]*(self.cfg.fnbm_rcond("corrector") or np.finfo(float).eps*max(len(singular),len(c))))) if len(singular) else 0
         return {'basis_rank':self.basis.rank,'retained':int(sum(self.sizes)),'field_dimensions':self.sizes,'jacobian_rank':rank,'jacobian_condition':float(singular[0]/singular[-1]) if len(singular) and singular[-1]>0 else None,
                 'jacobian_singular_values':singular.tolist(),
                 'train':self.fnbm_metrics(c,load,'train'),'selection':self.fnbm_metrics(c,load,'selection'),
@@ -291,8 +311,8 @@ class FNBM:
 
     def fnbm_export(self,path,include_holdout=True):
         path=Path(path); path.mkdir(parents=True,exist_ok=True); self.cfg.fnbm_save(path/'config.json')
-        (path/'basis.json').write_text(json.dumps([b.fnbm_state() for b in self.bases],allow_nan=False)); np.savez(path/'grids.npz',train=self.nodes,selection=self.selection,holdout=self.holdout)
-        (path/'metadata.json').write_text(json.dumps({'version':'0.2.0rc1','problem':self.problem.fnbm_metadata(),'converged':self.converged,'runtime':self.runtime,'parameters':self.parameters,'parameter_trace':getattr(self,'parameter_trace',[])},allow_nan=False))
+        (path/'basis.json').write_text(json.dumps([b.fnbm_state() for b in self.bases],allow_nan=False)); np.savez(path/'grids.npz',train=self.nodes,selection=self.selection,holdout=self.holdout,acceptance=self.acceptance)
+        (path/'metadata.json').write_text(json.dumps({'version':'0.2.0rc2','effective_rcond':{k:self.cfg.fnbm_rcond(k) for k in ('basis','corrector','tangent','projection')},'problem':self.problem.fnbm_metadata(),'converged':self.converged,'runtime':self.runtime,'parameters':self.parameters,'parameter_trace':getattr(self,'parameter_trace',[])},allow_nan=False))
         np.save(path/'coefficients.npy',self.c); np.savez(path/'history.npz',loads=[a for a,c in self.history],coefficients=np.array([c for a,c in self.history]))
         data={'load':self.load,'trace':self.trace,'stages':self.stages}
         if include_holdout:

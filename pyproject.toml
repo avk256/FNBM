@@ -3,7 +3,7 @@ requires = ['setuptools>=68']
 build-backend = 'setuptools.build_meta'
 [project]
 name = 'fnbm'
-version = '0.2.0rc1'
+version = '0.2.0rc2'
 requires-python = '>=3.11'
 dependencies = ['numpy>=1.26,<3', 'scipy>=1.11,<2', 'torch>=2.2,<3', 'pandas>=2,<4']
 [project.optional-dependencies]

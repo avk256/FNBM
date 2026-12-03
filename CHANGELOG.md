@@ -1,3 +1,12 @@
+# 0.2.0rc2
+
+- Independent SVD and least-squares thresholds.
+- First/retry/final correction budgets and diagnostics.
+- Derivative-aware projection and optional initial-field hooks.
+- Transition admissibility and acceptance grid.
+- Explicit config updates and multi-case candidate sweep.
+- 10 additional tests; application-level plate regression pending.
+
 # FNBM 0.2.0rc1
 
 Release candidate for the v0.2.0 development plan. The uploaded v0.1.0 package is the baseline; the original pytest suite is retained unchanged.

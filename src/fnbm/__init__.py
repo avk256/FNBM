@@ -5,4 +5,4 @@ from .problem import CriticalPoint
 from .results import FNBMSolution, FNBMPath, FNBMExperimentResult, FNBMBatchResult
 from .adaptation import (FNBMAdapter, AdaptationPlan, ValidationStage, ContinuationSweep, BasisSweep, CorrectorSweep, SpatialAdaptationStage, SeedRobustnessStage, FinalCalculationStage)
 from .benchmarks import FNBMPoisson, FNBMBratu
-__version__='0.2.0rc1'
+__version__='0.2.0rc2'

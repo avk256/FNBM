@@ -1,0 +1,1 @@
+{"version": "0.2.0rc1", "problem": {"problem": "CircularPlateProblem", "interval": [0.0, 1.0], "nfields": 6, "order": 1, "xi": 15.0, "nu": 0.3, "a": 1.0, "E": 1.0, "bvp_tol": 5e-07, "reference_max_delta_Pbar": 10.0}, "converged": true, "runtime": 30.76546448099998, "parameters": {}, "parameter_trace": []}

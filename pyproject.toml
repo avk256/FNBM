@@ -10,4 +10,4 @@ dependencies = ['numpy>=1.26,<3', 'scipy>=1.11,<2', 'torch>=2.2,<3', 'pandas>=2,
 test = ['pytest>=8,<10']
 [tool.pytest.ini_options]
 pythonpath = ['src']
-markers = ['integration: full pipeline or branch verification']
+markers = ['integration: full pipeline or branch verification', 'regression: saved numerical solution verification', 'bvp: independent SciPy reference calculation']

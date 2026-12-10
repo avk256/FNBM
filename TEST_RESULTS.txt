@@ -1,8 +1,0 @@
-.............................................................            [100%]
-=============================== warnings summary ===============================
-tests/test_fnbm.py: 18 warnings
-  /opt/pyvenv/lib/python3.13/site-packages/torch/jit/_script.py:1480: DeprecationWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
-    warnings.warn(
-
--- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-61 passed, 18 warnings in 7.59s

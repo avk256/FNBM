@@ -9,3 +9,14 @@ dist/
 runs/
 htmlcov/
 .coverage
+
+# Generated test reports
+/reports/
+/test-report*.xml
+/test-*-report.txt
+/TEST_RESULTS.txt
+/NOTEBOOK_TEST_RESULTS.txt
+/notebooks.xml
+/.coverage.*
+/.ruff_cache/
+/.mypy_cache/

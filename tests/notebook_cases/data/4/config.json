@@ -1,0 +1,139 @@
+{
+  "seed": 307,
+  "raw_features": 192,
+  "keep_features": 48,
+  "scales": [
+    0.25,
+    0.5,
+    1.0,
+    2.0,
+    4.0
+  ],
+  "dictionary": "multiscale",
+  "family": "mixed",
+  "input_mode": "radial",
+  "local_centers": [
+    0.25,
+    0.75
+  ],
+  "local_sigma": 0.425,
+  "enrichment_centers": [],
+  "enrichment_sigma": 0.08,
+  "svd_rcond": 1e-09,
+  "derivative_weight": 0.1,
+  "reference_points": 360,
+  "collocation": 180,
+  "selection_points": 127,
+  "holdout_points": 401,
+  "cluster_centers": [],
+  "cluster_fraction": 0.25,
+  "max_nfev": 80,
+  "ridge": 0.0,
+  "continuation": "petrov_tangent",
+  "max_step": 10.0,
+  "min_step": 2.0,
+  "step_growth": 1.3,
+  "step_shrink": 0.5,
+  "max_retries": 8,
+  "residual_tol": 0.00015,
+  "bc_tol": 1e-05,
+  "solution_step": 2.5,
+  "locked": [],
+  "svd_mode": "values_d1",
+  "derivative_weights": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "deep_layers": 2,
+  "deterministic_centers": [],
+  "corrector_method": "damped_gauss_newton",
+  "damping": 1e-10,
+  "row_equilibration": false,
+  "column_equilibration": false,
+  "row_scale_min": 0.0001,
+  "row_scale_max": 10000.0,
+  "column_norm_floor": 1e-10,
+  "line_search": true,
+  "max_backtracking": 16,
+  "first_step_iterations": 8,
+  "next_step_iterations": 6,
+  "final_iterations": 6,
+  "tangent_method": "finite_difference",
+  "tangent_damping": 1e-10,
+  "max_residual_tol": 1e+300,
+  "initial_equilibrium": false,
+  "linearized_first_step": false,
+  "warmup_targets": [],
+  "grids": {
+    "training": {
+      "kind": "chebyshev",
+      "points": 180,
+      "seed": 2026,
+      "centers": [],
+      "width": 0.08,
+      "custom": [],
+      "exclude": [
+        0.0
+      ],
+      "exclusion_radius": 0.0002
+    },
+    "selection": {
+      "kind": "midpoint",
+      "points": 127,
+      "seed": 2026,
+      "centers": [],
+      "width": 0.08,
+      "custom": [],
+      "exclude": [
+        0.0
+      ],
+      "exclusion_radius": 0.0002
+    },
+    "holdout": {
+      "kind": "random",
+      "points": 401,
+      "seed": 2026,
+      "centers": [],
+      "width": 0.08,
+      "custom": [],
+      "exclude": [
+        0.0
+      ],
+      "exclusion_radius": 0.0002
+    },
+    "reference": {
+      "kind": "uniform",
+      "points": 360,
+      "seed": 2026,
+      "centers": [],
+      "width": 0.08,
+      "custom": [],
+      "exclude": [],
+      "exclusion_radius": 1e-10
+    },
+    "evaluation": {
+      "kind": "uniform",
+      "points": 501,
+      "seed": 2026,
+      "centers": [],
+      "width": 0.08,
+      "custom": [],
+      "exclude": [],
+      "exclusion_radius": 1e-10
+    }
+  },
+  "field_basis": {},
+  "auto_fields": null,
+  "enrichment": [],
+  "dictionary_components": [
+    "multiscale",
+    "multiscale_local"
+  ],
+  "adaptation_enabled": true,
+  "rank_alpha": 0.5,
+  "rank_beta": 0.5,
+  "near_best_rel": 0.0,
+  "near_best_abs": 0.0,
+  "require_full_rank": false
+}

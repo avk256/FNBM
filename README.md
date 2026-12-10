@@ -1,10 +1,10 @@
 # FNBM 0.2.0rc2 — Fixed Neural Basis Method
 
-Експериментальне оновлення rc1 для стійкості нелінійного продовження. Старий API збережено; попередній опис API — `README_v0.2.0rc1.md`. Нові можливості не залежать від механічної постановки. Ціль Fig. 12 (L2 ≤ 1%) ще не верифікована.
+FNBM (Fixed Neural Basis Method) — бібліотека чисельного розв’язання одновимірних лінійних і нелінійних крайових задач та змішаних систем ODE. Параметри нейромережевого словника фіксовані; обчислюються коефіцієнти базису. Версія 0.2.0rc2 є кандидатом до релізу. Підтримуються NumPy, SciPy і PyTorch; тестування виконується засобами pytest.
 
 ## Локальне оновлення
 
-Розпакувати ZIP в окремий каталог, перейти в нього, виконати:
+Клонувати репозиторій або розпакувати архів, перейти в кореневий каталог бібліотеки та виконати:
 
 ```bash
 conda activate fnbm
@@ -12,10 +12,66 @@ python -m pip install -e '.[test]'
 python -c 'import fnbm; print(fnbm.__version__, fnbm.__file__)'
 python -m pip check
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-python -m pytest -v --junitxml=test-report.xml
+python -m pytest tests -v
 ```
 
 Для нового середовища: `conda env create -f environment.yml`, `conda activate fnbm`, потім за потреби встановити CPU PyTorch (`python -m pip install torch --index-url https://download.pytorch.org/whl/cpu`) і виконати команди вище. Для локальної перевірки лише нових функцій: `python -m pytest tests/test_rc2.py -v`.
+
+## Короткий API
+
+```python
+from fnbm import FNBM, FNBMConfig, FNBMBratu, FNBMAdapter, AdaptationPlan
+cfg = FNBMConfig(corrector_method='damped_gauss_newton', continuation='secant')
+solver = FNBM(FNBMBratu(), cfg)
+path = solver.solve([0.25, 0.5, 1.0])
+print(path.to_dataframe())
+print(path.validate().to_dataframe())
+path.export('runs/bratu')
+```
+
+Збережено старі `fnbm_solve`, `fnbm_predict`, `fnbm_export`, `fnbm_restore`. `fnbm_solve` повертає solver, `solve` повертає FNBMPath. Не змішуйте їхні типи результату.
+
+## Автоматична конфігурація
+
+```python
+from fnbm import (FNBMConfig, FNBMAdapter, FNBMPoisson, BasisConfig,
+                  CorrectorConfig, ContinuationConfig, AdaptationConfig,
+                  AdaptationPlan)
+cfg = FNBMConfig(
+    basis=BasisConfig(raw_features='Auto', keep_features='Auto', dictionary='Auto',
+                      svd_rcond='Auto', seed=42),
+    corrector=CorrectorConfig(method='Auto', damping='Auto'),
+    continuation=ContinuationConfig(method='Auto', max_step='Auto'),
+    adaptation=AdaptationConfig(locked=('basis.seed',)))
+adapter = FNBMAdapter(FNBMPoisson(), cfg, plan=AdaptationPlan.default())
+result = adapter.adapt([0.5, 1.0])
+WORKING_CFG = result.final_config
+print(result.stage_table())
+print(result.candidate_table())
+print(result.holdout_metrics.to_dataframe())  # лише після вибору конфігурації
+result.export('runs/poisson_adaptation')
+```
+
+Плоска конфігурація залишається сумісною з v0.1.0: поля можуть змінюватися адаптером, якщо вони не в `locked`. Вкладені явні значення блокуються; `Auto` дозволяє перебір відповідного поля, `Inherit` залишає поточне значення. Фізичні tolerances не послаблюються. `FNBMConfig.auto(...)` підтримує псевдоніми `corrector`, `basis_dimension`, `local_enrichment`. Не всі налаштування мають автоматичні сітки кандидатів.
+
+Stage 0: validation; 1: continuation; 2: basis/SVD; 3: corrector; 4: spatial adaptation; 5: seed robustness (без вибору найкращого seed за замовчуванням); 6: final calculation. Можна передати `grids={stage: [dict(...), ...]}` для перевизначення кандидатів. `AdaptationPlan` також підтримує декларативні `ValidationStage`, `ContinuationSweep`, `BasisSweep`, `CorrectorSweep`, `SpatialAdaptationStage`, `SeedRobustnessStage`, `FinalCalculationStage`.
+
+```python
+adapter = FNBMAdapter(FNBMPoisson(), FNBMConfig())
+adapter.fnbm_stage(0, [0.5, 1.0])
+adapter.fnbm_checkpoint('runs/checkpoint')
+adapter = FNBMAdapter.fnbm_resume(FNBMPoisson(), 'runs/checkpoint')
+result = adapter.adapt([0.5, 1.0])
+```
+
+Відновлення продовжує ще не пройдені етапи. Використовуйте той самий набір цільових навантажень, постановку задачі та план; для нового експерименту створіть новий adapter. Selection використовується для ранжування, holdout — для незалежної верифікації після фіксації конфігурації. Не передавайте аналітичні або BVP-профілі як initial guess під час blind adaptation.
+
+## Інтерфейс задачі
+
+`FNBMProblem`: `interval`, `nfields`, `order`, `linear`; `fnbm_mask(s,field[,load])`, `fnbm_lift(s,field[,load])`, `fnbm_residual(x,fields,load)` або `fnbm_residual_blocks(x,fields,load[,physics])`, `fnbm_bc`, `fnbm_admissible`, `fnbm_prepare_physics`, `fnbm_residual_scales`, `fnbm_bc_scales`, `fnbm_initial_state`, `fnbm_field_names`, `fnbm_control_quantity`, `fnbm_observables`, `fnbm_critical_points`, `fnbm_metadata`. `x` — фізичні координати, `s` — нормалізовані [0,1], `fields[k]` — похідні порядку k у фізичних координатах, розмір (N,nfields). Використовуйте torch.float64 і диференційовні torch-операції. Масштаби нев'язок — додатні множники. `bc_tol` контролює немасштабовані BC. `initial_equilibrium=True` вмикає окрему перевірку початкової рівноваги.
+
+`GridSpec` використовує нормалізовані координати, `CriticalPoint` — фізичні. Для сингулярного r=0 використовуйте внутрішні сітки та регулярні BC. `input_mode='even'/'odd'` забезпечує парність/непарність відносно нормалізованого нуля базису, а не довільної фізичної точки. `LocalEnrichment(center,width,kind='hermite')` додає детерміновані локальні функції.
+
 
 ## Незалежні пороги
 
@@ -81,12 +137,33 @@ Multi-case — окремий sweep одного етапу, не автомат
 
 ```python
 # Після завантаження архіву:
-!unzip -q -o FNBM_v0.2.0rc2.zip -d /content
-%pip install -e '/content/FNBM_v0.2.0rc2[test]'
+!unzip -q -o FNBM_github.zip -d /content
+%pip install -e '/content/FNBM-master[test]'
 ```
 
-Після власної публікації та тегу: `%pip install git+https://github.com/avk256/FNBM.git@v0.2.0rc2`. GitHub не змінено; Colab не запускався в цій перевірці.
+Після власної публікації та тегу: `%pip install git+https://github.com/avk256/FNBM.git@v0.2.0rc2`. Тег повинен існувати в репозиторії.
 
 ## Контрольовані експерименти Plaut 5
 
-Зафіксувати базис (ваги, SVD), сітки, seed, фізичні допуски. Початкова конфігурація для порівняння з v9: `max_step=.025, collocation=200, derivative_weight=.2, first_step_iterations=8, next_step_iterations=8, final_iterations=8, final_correction_mode='always'`. Спочатку змінювати одну групу параметрів за раз: пороги МНК, режим корекції, крок, equilibration, ініціалізацію. Зберігати training/selection метрики й конфігурацію до незалежного BVP. Зовнішнє лінійне поле має залишитися у EdgeMomentProblem. A/B/C/D: zero/tangent/user_defined з orders=(0,)/user_defined з orders=(0,1); E — окрема математична постановка з lifting. Почати з xi=45,60,75, далі всі 8 кривих. Після перегляду holdout для нового підбору потрібна нова незалежна сітка. Ціль L2 ≤ 1% не підтверджено в цьому релізі.
+Зафіксувати базис (ваги, SVD), сітки, seed, фізичні допуски. Початкова конфігурація для порівняння з v9: `max_step=.025, collocation=200, derivative_weight=.2, first_step_iterations=8, next_step_iterations=8, final_iterations=8, final_correction_mode='always'`. Спочатку змінювати одну групу параметрів за раз: пороги МНК, режим корекції, крок, equilibration, ініціалізацію. Зберігати training/selection метрики й конфігурацію до незалежного BVP. Зовнішнє лінійне поле має залишитися у EdgeMomentProblem. A/B/C/D: zero/tangent/user_defined з orders=(0,)/user_defined з orders=(0,1); E — окрема математична постановка з lifting. Почати з xi=45,60,75, далі всі 8 кривих. Після перегляду holdout для нового підбору потрібна нова незалежна сітка. Повне повторне обчислення всіх кривих не є частиною стандартного набору pytest.
+
+## Структура та тестування
+
+- `src/fnbm/` — обчислювальне ядро та публічний API.
+- `tests/` — тести ядра та прикладних постановок.
+- `tests/notebook_cases/data/` — контрольні дані для регресійних тестів (зберігати в репозиторії).
+- `pyproject.toml` — метадані пакета, залежності та конфігурація pytest.
+- `environment.yml` — базове середовище Conda.
+
+```bash
+python -m pytest tests --collect-only -q
+python -m pytest tests -v
+python -m pytest tests/notebook_cases -m bvp -v
+```
+
+Докладні команди, допуски й обмеження: [README_NOTEBOOK_TESTS.md](README_NOTEBOOK_TESTS.md).
+Історія змін: [CHANGELOG.md](CHANGELOG.md).
+
+## Межі застосування
+
+Поточний набір тестів охоплює дев'ять прикладних задач, але не повторює всі конфігурації та повні криві навантаження. Псевдодугове продовження, 2D/3D, weak formulation, R-функції, domain decomposition, operator-aware SVD та оптимізація GPU не входять до цієї версії.

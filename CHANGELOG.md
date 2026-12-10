@@ -5,7 +5,7 @@
 - Derivative-aware projection and optional initial-field hooks.
 - Transition admissibility and acceptance grid.
 - Explicit config updates and multi-case candidate sweep.
-- 10 additional tests; application-level plate regression pending.
+- 10 additional core tests; 351 notebook-derived test scenarios for nine plate problems. Edge-moment BVP tests account for load normalization and continuation.
 
 # FNBM 0.2.0rc1
 
@@ -19,4 +19,4 @@ Release candidate for the v0.2.0 development plan. The uploaded v0.1.0 package i
 - Persist actual basis weights and SVD maps, grids, coefficient arrays and traces, alongside CSV/JSON results.
 - 34 new test cases; 17 legacy cases retained.
 
-Not a final mechanical-validation release: the nine original plate notebooks have not been migrated or rerun. See REQUIREMENTS_STATUS.md for remaining work.
+Not a final mechanical-validation release: the nine original plate notebooks have not been migrated or rerun. Full curve verification was not part of that historical release.
